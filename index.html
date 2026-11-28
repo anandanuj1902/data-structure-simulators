@@ -1,0 +1,216 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DSViz — Interactive Data Structure Simulators</title>
+  <meta
+    name="description"
+    content="Interactive, renderable data structure visualization simulators featuring Segment Tree (with lazy propagation) and Disjoint Set Union (Union-Find)."
+  />
+  <link rel="stylesheet" href="styles/main.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Header -->
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2">
+            <circle cx="12" cy="5" r="2.6" />
+            <circle cx="6" cy="18" r="2.6" />
+            <circle cx="18" cy="18" r="2.6" />
+            <line x1="10.8" y1="7.3" x2="7.2" y2="15.7" />
+            <line x1="13.2" y1="7.3" x2="16.8" y2="15.7" />
+          </svg>
+        </div>
+        <div class="brand-copy">
+          <span class="brand-name">DSViz</span>
+          <span class="brand-sub">Data Structure Simulators</span>
+        </div>
+      </div>
+
+      <nav id="simulator-tabs" class="sim-tabs" aria-label="Available Simulators"></nav>
+
+      <div class="topbar-actions">
+        <button id="btn-export-svg" class="icon-btn" type="button" title="Export current visualization as SVG">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+            <polyline points="7 10 12 15 17 10" />
+            <line x1="12" y1="15" x2="12" y2="3" />
+          </svg>
+          <span>Export SVG</span>
+        </button>
+
+        <button id="btn-theme" class="icon-btn" type="button" title="Toggle Dark / Light Theme" aria-label="Toggle theme">
+          <span id="theme-icon" aria-hidden="true">☀</span>
+          <span id="theme-label">Light</span>
+        </button>
+
+        <button id="btn-shortcuts" class="icon-btn" type="button" title="Keyboard shortcuts (?)" aria-label="Keyboard shortcuts">
+          <span class="mono">?</span>
+        </button>
+
+        <a
+          class="icon-btn"
+          href="https://github.com/anandanuj1902/data-structure-simulators"
+          target="_blank"
+          rel="noopener noreferrer"
+          title="View source & documentation on GitHub"
+        >
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true">
+            <path d="M12 .5C5.65.5.5 5.65.5 12c0 5.08 3.29 9.39 7.86 10.91.57.1.78-.25.78-.55v-1.94c-3.2.7-3.87-1.54-3.87-1.54-.52-1.33-1.28-1.69-1.28-1.69-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.77 2.71 1.26 3.37.96.1-.75.4-1.26.73-1.55-2.55-.29-5.24-1.28-5.24-5.68 0-1.25.45-2.28 1.18-3.08-.12-.29-.51-1.46.11-3.04 0 0 .97-.31 3.17 1.18a10.97 10.97 0 0 1 5.78 0c2.2-1.49 3.16-1.18 3.16-1.18.63 1.58.24 2.75.12 3.04.74.8 1.18 1.83 1.18 3.08 0 4.41-2.69 5.39-5.26 5.67.42.36.79 1.07.79 2.15v3.19c0 .31.21.66.79.55A11.51 11.51 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5z" />
+          </svg>
+          <span>GitHub</span>
+        </a>
+      </div>
+    </header>
+
+    <!-- Main 3-Pane Workspace -->
+    <main class="workspace">
+      <!-- Left Control Dock -->
+      <aside class="panel panel-controls" aria-label="Simulator Controls">
+        <div class="sim-header">
+          <span id="sim-category" class="badge-cat"></span>
+          <h1 id="sim-title" class="sim-title"></h1>
+          <p id="sim-tagline" class="sim-tagline"></p>
+        </div>
+
+        <div id="controls-mount" class="controls-mount"></div>
+
+        <section class="complexity-card" aria-label="Asymptotic Complexity">
+          <h2 class="section-heading">Complexity Reference</h2>
+          <table class="complexity-table">
+            <thead>
+              <tr>
+                <th>Operation</th>
+                <th>Time</th>
+                <th>Space</th>
+              </tr>
+            </thead>
+            <tbody id="complexity-tbody"></tbody>
+          </table>
+        </section>
+      </aside>
+
+      <!-- Center Visualization Stage -->
+      <section class="stage-column" aria-label="Visualization Stage">
+        <!-- Narration Banner -->
+        <div class="narration-bar">
+          <div class="narration-main">
+            <span id="step-phase-badge" class="phase-badge">IDLE</span>
+            <div class="narration-text">
+              <strong id="step-title">Ready</strong>
+              <p id="step-desc"></p>
+            </div>
+          </div>
+          <div id="step-counter" class="step-counter mono">Step 1 / 1</div>
+        </div>
+
+        <!-- Interactive SVG Canvas -->
+        <div class="canvas-wrapper">
+          <div id="legend-bar" class="legend-overlay" aria-label="Color Legend"></div>
+          <div id="svg-stage" class="svg-stage"></div>
+          <div class="zoom-controls" aria-label="Viewport Controls">
+            <button id="btn-zoom-in" type="button" class="zoom-btn" title="Zoom In">+</button>
+            <button id="btn-zoom-out" type="button" class="zoom-btn" title="Zoom Out">−</button>
+            <button id="btn-zoom-fit" type="button" class="zoom-btn zoom-fit" title="Fit to View (F)">Fit</button>
+          </div>
+        </div>
+
+        <!-- Playback Timeline Bar -->
+        <div class="playback-bar" aria-label="Animation Playback Controls">
+          <div class="playback-buttons">
+            <button id="btn-start" type="button" class="pb-btn" title="Jump to Start (Home)" aria-label="Jump to start">⏮</button>
+            <button id="btn-prev" type="button" class="pb-btn" title="Step Backward (←)" aria-label="Step backward">◀</button>
+            <button id="btn-play" type="button" class="pb-btn pb-play" title="Play / Pause (Space)" aria-label="Play or pause">▶</button>
+            <button id="btn-next" type="button" class="pb-btn" title="Step Forward (→)" aria-label="Step forward">▶|</button>
+            <button id="btn-end" type="button" class="pb-btn" title="Jump to End (End)" aria-label="Jump to end">⏭</button>
+          </div>
+
+          <div class="scrubber-wrap">
+            <input
+              id="timeline-scrubber"
+              type="range"
+              min="0"
+              max="0"
+              value="0"
+              aria-label="Step timeline scrubber"
+            />
+          </div>
+
+          <label class="speed-wrap">
+            <span>Speed</span>
+            <select id="speed-select" aria-label="Playback speed">
+              <option value="0.5">0.5×</option>
+              <option value="1" selected>1.0×</option>
+              <option value="1.5">1.5×</option>
+              <option value="2">2.0×</option>
+              <option value="3">3.0×</option>
+            </select>
+          </label>
+        </div>
+      </section>
+
+      <!-- Right Inspector Panel -->
+      <aside class="panel panel-inspector" aria-label="State Inspector">
+        <div class="inspector-tabs" role="tablist">
+          <button type="button" class="ins-tab is-active" data-tab="pseudocode" role="tab" aria-selected="true">Pseudocode</button>
+          <button type="button" class="ins-tab" data-tab="memory" role="tab" aria-selected="false">Memory</button>
+          <button type="button" class="ins-tab" data-tab="history" role="tab" aria-selected="false">History</button>
+        </div>
+
+        <div id="tab-pseudocode" class="inspector-pane is-active">
+          <div class="pseudo-header">
+            <span id="pseudo-op-label" class="mono">algorithm</span>
+          </div>
+          <pre id="pseudocode-box" class="pseudocode-box"></pre>
+        </div>
+
+        <div id="tab-memory" class="inspector-pane">
+          <div id="memory-mount" class="memory-mount"></div>
+        </div>
+
+        <div id="tab-history" class="inspector-pane">
+          <div class="history-header">
+            <span>Click any entry to replay its frames</span>
+          </div>
+          <ul id="history-list" class="history-list"></ul>
+        </div>
+      </aside>
+    </main>
+  </div>
+
+  <!-- Keyboard Shortcuts Dialog -->
+  <div id="shortcuts-modal" class="modal-backdrop" hidden>
+    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="shortcuts-heading">
+      <div class="modal-head">
+        <h2 id="shortcuts-heading">Keyboard Shortcuts</h2>
+        <button id="btn-close-modal" type="button" class="icon-btn" aria-label="Close">✕</button>
+      </div>
+      <div class="shortcut-list">
+        <div class="shortcut-row"><kbd>Space</kbd><span>Play / Pause animation</span></div>
+        <div class="shortcut-row"><kbd>←</kbd> / <kbd>→</kbd><span>Step backward / forward</span></div>
+        <div class="shortcut-row"><kbd>Home</kbd> / <kbd>End</kbd><span>Jump to first / last frame</span></div>
+        <div class="shortcut-row"><kbd>F</kbd><span>Fit visualization to viewport</span></div>
+        <div class="shortcut-row"><kbd>1</kbd> / <kbd>2</kbd><span>Switch between simulators</span></div>
+        <div class="shortcut-row"><kbd>?</kbd><span>Toggle shortcuts help</span></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Core Modules -->
+  <script src="src/core/namespace.js"></script>
+  <script src="src/core/registry.js"></script>
+  <script src="src/core/timeline.js"></script>
+  <script src="src/core/layout.js"></script>
+  <script src="src/core/svg-canvas.js"></script>
+
+  <!-- Registered Simulator Plugins -->
+  <script src="src/simulators/segment-tree.js"></script>
+  <script src="src/simulators/dsu.js"></script>
+
+  <!-- Application Shell Controller -->
+  <script src="src/ui/app.js"></script>
+</body>
+</html>

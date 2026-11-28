@@ -1,0 +1,313 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>DSViz Automated Test Suite</title>
+  <style>
+    body {
+      font-family: 'Segoe UI', system-ui, sans-serif;
+      background: #0b1120;
+      color: #f1f5f9;
+      padding: 24px;
+      max-width: 900px;
+      margin: 0 auto;
+    }
+    h1 { margin-top: 0; font-size: 22px; }
+    .summary {
+      padding: 12px 16px;
+      border-radius: 10px;
+      font-weight: 700;
+      margin-bottom: 18px;
+    }
+    .summary.pass { background: rgba(16, 185, 129, 0.18); border: 1px solid #10b981; color: #34d399; }
+    .summary.fail { background: rgba(251, 113, 133, 0.18); border: 1px solid #fb7185; color: #fda4af; }
+    .test-row {
+      display: flex;
+      justify-content: space-between;
+      padding: 8px 12px;
+      border-bottom: 1px solid #1e293b;
+      font-family: Consolas, monospace;
+      font-size: 13px;
+    }
+    .ok { color: #34d399; font-weight: 700; }
+    .err { color: #fb7185; font-weight: 700; }
+  </style>
+</head>
+<body>
+  <h1>DSViz Algorithmic &amp; Core Engine Test Suite</h1>
+  <div id="summary" class="summary">Running tests...</div>
+  <div id="results"></div>
+
+  <script src="../src/core/namespace.js"></script>
+  <script src="../src/core/registry.js"></script>
+  <script src="../src/core/timeline.js"></script>
+  <script src="../src/core/layout.js"></script>
+  <script src="../src/simulators/segment-tree.js"></script>
+  <script src="../src/simulators/dsu.js"></script>
+
+  <script>
+    (function () {
+      'use strict';
+
+      const results = [];
+      let passed = 0;
+      let failed = 0;
+
+      function assert(cond, msg) {
+        if (!cond) throw new Error(msg || 'Assertion failed');
+      }
+
+      function assertEq(actual, expected, msg) {
+        if (actual !== expected) {
+          throw new Error(`${msg || 'Mismatch'}: expected ${expected}, got ${actual}`);
+        }
+      }
+
+      function test(name, fn) {
+        try {
+          fn();
+          passed += 1;
+          results.push({ name, ok: true });
+        } catch (err) {
+          failed += 1;
+          results.push({ name, ok: false, error: err.message });
+        }
+      }
+
+      // Deterministic PRNG (Mulberry32) so tests are 100% reproducible
+      function makeRng(seed) {
+        let a = seed >>> 0;
+        return function () {
+          a |= 0;
+          a = (a + 0x6d2b79f5) | 0;
+          let t = Math.imul(a ^ (a >>> 15), 1 | a);
+          t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+          return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+        };
+      }
+
+      function bruteRange(arr, l, r, mode) {
+        if (mode === 'sum') {
+          let s = 0;
+          for (let i = l; i <= r; i++) s += arr[i];
+          return s;
+        }
+        if (mode === 'min') {
+          let m = Infinity;
+          for (let i = l; i <= r; i++) if (arr[i] < m) m = arr[i];
+          return m;
+        }
+        let m = -Infinity;
+        for (let i = l; i <= r; i++) if (arr[i] > m) m = arr[i];
+        return m;
+      }
+
+      // 1. Segment Tree randomized differential oracle tests across Sum, Min, Max & non-power-of-2 sizes
+      for (const mode of ['sum', 'min', 'max']) {
+        for (const n of [1, 6, 8, 11, 16]) {
+          test(`SegmentTree[${mode}] n=${n}: 120 randomized queries + point updates + lazy range adds vs oracle`, () => {
+            const rng = makeRng(mode.charCodeAt(0) * 1000 + n * 17);
+            const oracle = Array.from({ length: n }, () => Math.floor(rng() * 41) - 20);
+            const st = new DSViz.engines.SegmentTree(oracle, mode);
+
+            assertEq(st.rangeQuery(0, n - 1).result, bruteRange(oracle, 0, n - 1, mode), 'Initial full query');
+
+            for (let step = 0; step < 120; step++) {
+              const opPick = rng();
+              if (opPick < 0.45) {
+                let l = Math.floor(rng() * n);
+                let r = Math.floor(rng() * n);
+                if (l > r) [l, r] = [r, l];
+                const { result, frames } = st.rangeQuery(l, r);
+                const expected = bruteRange(oracle, l, r, mode);
+                assertEq(result, expected, `Step ${step} query[${l},${r}]`);
+                assert(frames.length >= 2, 'Query should emit multiple frames');
+              } else if (opPick < 0.72) {
+                const idx = Math.floor(rng() * n);
+                const val = Math.floor(rng() * 61) - 30;
+                oracle[idx] = val;
+                const { frames } = st.pointUpdate(idx, val);
+                assert(frames.length >= 2, 'Point update should emit frames');
+              } else {
+                let l = Math.floor(rng() * n);
+                let r = Math.floor(rng() * n);
+                if (l > r) [l, r] = [r, l];
+                const delta = Math.floor(rng() * 19) - 9;
+                if (delta === 0) continue;
+                for (let i = l; i <= r; i++) oracle[i] += delta;
+                const { frames } = st.rangeAdd(l, r, delta);
+                assert(frames.length >= 2, 'Range add should emit frames');
+              }
+            }
+
+            // Final verification of every single element and full range
+            for (let i = 0; i < n; i++) {
+              assertEq(st.arr[i], oracle[i], `Logical arr[${i}] mismatch`);
+              assertEq(st.rangeQuery(i, i).result, oracle[i], `Leaf query [${i},${i}] mismatch`);
+            }
+            assertEq(st.rangeQuery(0, n - 1).result, bruteRange(oracle, 0, n - 1, mode), 'Final full range mismatch');
+          });
+        }
+      }
+
+      // 2. DSU randomized differential oracle tests across all 6 combinations (heuristic x pathCompression)
+      for (const heuristic of ['rank', 'size', 'naive']) {
+        for (const pathCompression of [true, false]) {
+          test(`DSU[${heuristic}, pc=${pathCompression}]: 100 randomized unions & connectivity checks vs BFS oracle`, () => {
+            const n = 12;
+            const rng = makeRng(heuristic.charCodeAt(0) * 97 + (pathCompression ? 1 : 0));
+            const dsu = new DSViz.engines.DSU(n, { heuristic, pathCompression });
+            const adj = Array.from({ length: n }, () => new Set());
+
+            function bfsConnected(s, t) {
+              const seen = new Set([s]);
+              const q = [s];
+              while (q.length) {
+                const u = q.shift();
+                if (u === t) return true;
+                for (const nxt of adj[u]) {
+                  if (!seen.has(nxt)) {
+                    seen.add(nxt);
+                    q.push(nxt);
+                  }
+                }
+              }
+              return false;
+            }
+
+            function countOracleComponents() {
+              const seen = new Set();
+              let comps = 0;
+              for (let i = 0; i < n; i++) {
+                if (seen.has(i)) continue;
+                comps += 1;
+                const q = [i];
+                seen.add(i);
+                while (q.length) {
+                  const u = q.shift();
+                  for (const nxt of adj[u]) {
+                    if (!seen.has(nxt)) {
+                      seen.add(nxt);
+                      q.push(nxt);
+                    }
+                  }
+                }
+              }
+              return comps;
+            }
+
+            for (let step = 0; step < 100; step++) {
+              const u = Math.floor(rng() * n);
+              const v = Math.floor(rng() * n);
+              const pick = rng();
+
+              if (pick < 0.4) {
+                const already = bfsConnected(u, v);
+                const res = dsu.union(u, v);
+                assertEq(res.merged, !already, `Step ${step} union(${u},${v}) merged flag`);
+                adj[u].add(v);
+                adj[v].add(u);
+                assertEq(dsu.components, countOracleComponents(), 'Component count mismatch');
+              } else if (pick < 0.75) {
+                const res = dsu.connected(u, v);
+                assertEq(res.connected, bfsConnected(u, v), `Step ${step} connected(${u},${v})`);
+              } else {
+                const r1 = dsu.find(u).root;
+                assertEq(dsu.parent[r1], r1, 'Find must return a root');
+              }
+            }
+          });
+        }
+      }
+
+      // 3. Explicit Worst-Case Chain Path Compression verification
+      test('DSU worst-case depth-7 chain flattens to height 1 on Find(0) with Path Compression', () => {
+        const dsu = new DSViz.engines.DSU(8, { heuristic: 'naive', pathCompression: false });
+        for (let i = 0; i < 7; i++) dsu.union(i, i + 1);
+        assertEq(dsu.getMaxHeight(), 7, 'Naive sequential chain should have height 7');
+
+        dsu.pathCompression = true;
+        const res = dsu.find(0);
+        assertEq(res.root, 7, 'Root should be 7');
+        assertEq(res.compressions, 6, 'Should compress 6 non-direct nodes');
+        assertEq(dsu.getMaxHeight(), 1, 'After compression, height should collapse to 1');
+      });
+
+      // 4. Layout non-overlap verification for Segment Tree & Forest
+      test('Layout engine guarantees zero node collisions for Segment Tree (n=1..16)', () => {
+        for (let n = 1; n <= 16; n++) {
+          const { positions, nodeRadius } = DSViz.layout.layoutSegmentTree(n);
+          const list = Object.values(positions);
+          for (let i = 0; i < list.length; i++) {
+            for (let j = i + 1; j < list.length; j++) {
+              const dist = Math.hypot(list[i].x - list[j].x, list[i].y - list[j].y);
+              assert(dist >= nodeRadius * 2 + 4, `Overlap for n=${n} between #${list[i].idx} and #${list[j].idx}: dist=${dist}`);
+            }
+          }
+        }
+      });
+
+      test('Layout engine guarantees zero node collisions for DSU Forest', () => {
+        const parents = [
+          [0, 1, 2, 3, 4, 5, 6, 7],
+          [1, 2, 3, 4, 5, 6, 7, 7],
+          [7, 7, 7, 7, 7, 7, 7, 7],
+          [0, 0, 0, 3, 3, 5, 5, 3, 0, 9]
+        ];
+        for (const p of parents) {
+          const { positions, nodeRadius } = DSViz.layout.layoutForest(p);
+          const list = Object.values(positions);
+          for (let i = 0; i < list.length; i++) {
+            for (let j = i + 1; j < list.length; j++) {
+              const dist = Math.hypot(list[i].x - list[j].x, list[i].y - list[j].y);
+              assert(dist >= nodeRadius * 2 + 4, `Forest overlap between ${list[i].id} and ${list[j].id}: dist=${dist}`);
+            }
+          }
+        }
+      });
+
+      // 5. TimelinePlayer mechanics
+      test('TimelinePlayer stepping, seeking, and boundary clamping', () => {
+        const tl = new DSViz.TimelinePlayer();
+        tl.loadFrames([{ id: 0 }, { id: 1 }, { id: 2 }], { autoplay: false });
+        assertEq(tl.currentIndex, 0);
+        tl.stepBackward();
+        assertEq(tl.currentIndex, 0, 'Cannot step below 0');
+        tl.stepForward();
+        assertEq(tl.currentIndex, 1);
+        tl.jumpEnd();
+        assertEq(tl.currentIndex, 2);
+        tl.stepForward();
+        assertEq(tl.currentIndex, 2, 'Cannot step beyond last frame');
+        tl.jumpStart();
+        assertEq(tl.currentIndex, 0);
+        tl.seek(99);
+        assertEq(tl.currentIndex, 2, 'Seek clamps upper bound');
+      });
+
+      // 6. Plugin Registry
+      test('Plugin registry contains both segment-tree and dsu plugins', () => {
+        const ids = DSViz.registry.list().map((p) => p.id);
+        assert(ids.includes('segment-tree'), 'segment-tree missing');
+        assert(ids.includes('dsu'), 'dsu missing');
+      });
+
+      // Render summary
+      const summaryEl = document.getElementById('summary');
+      summaryEl.textContent = `${passed} passed, ${failed} failed (${passed + failed} total tests)`;
+      summaryEl.className = `summary ${failed === 0 ? 'pass' : 'fail'}`;
+      summaryEl.dataset.status = failed === 0 ? 'PASS' : 'FAIL';
+
+      const container = document.getElementById('results');
+      for (const r of results) {
+        const row = document.createElement('div');
+        row.className = 'test-row';
+        row.innerHTML = `<span>${r.name}${r.error ? ' — ' + r.error : ''}</span><span class="${r.ok ? 'ok' : 'err'}">${r.ok ? 'PASS' : 'FAIL'}</span>`;
+        container.appendChild(row);
+      }
+
+      window.__DSVIZ_TEST_SUMMARY__ = { passed, failed, total: passed + failed };
+    })();
+  </script>
+</body>
+</html>
